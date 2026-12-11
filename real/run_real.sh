@@ -15,6 +15,6 @@ for n in \
  20254-my27-atlas-sacramento-green-cotu-alf2814-1.jpg ; do
   [ -s "$WORK/downloads/$n" ] || curl -sf -A "Mozilla/5.0 (internal demo)" -o "$WORK/downloads/$n" "$B/$n"
 done
-python3 -c "import PIL" 2>/dev/null || pip3 install -q --user pillow
+python3 -c "import PIL" 2>/dev/null || pip3 install -q pillow
 python3 -I "$HERE/build_cards.py" "$WORK/downloads" "$WORK/cards"
 python3 -I "$HERE/send_real.py" "$WORK/cards" "$1" "${2:-all}"
