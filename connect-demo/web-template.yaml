@@ -1,0 +1,28 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Venu Auto Demo - card Lambda behind a public Function URL for the GitHub Pages chat page.
+
+Resources:
+  CardsWebFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: venu-auto-demo-cards-web
+      Runtime: python3.12
+      Handler: lambda_function.lambda_handler
+      CodeUri: ./src
+      Timeout: 10
+      MemorySize: 256
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins:
+            - https://venumittapalli576.github.io
+          AllowMethods:
+            - POST
+          AllowHeaders:
+            - content-type
+          MaxAge: 3600
+
+Outputs:
+  ChatApiUrl:
+    Value: !GetAtt CardsWebFunctionUrl.FunctionUrl

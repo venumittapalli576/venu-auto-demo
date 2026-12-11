@@ -153,7 +153,30 @@ def custom(template):
     return {"contentType": "CustomPayload", "content": json.dumps(template)}
 
 
+def web_handler(event):
+    """Lambda Function URL: POST {"text": "..."} -> {"messages": [{type: text|card, ...}]}."""
+    import base64
+    body = event.get("body") or "{}"
+    if event.get("isBase64Encoded"):
+        body = base64.b64decode(body).decode("utf-8")
+    try:
+        utterance = str(json.loads(body).get("text", ""))[:500]
+    except (ValueError, AttributeError):
+        utterance = ""
+    print(json.dumps({"channel": "web", "utterance": utterance}))
+    out = []
+    for m in route(utterance):
+        if m["contentType"] == "CustomPayload":
+            out.append({"type": "card", "card": json.loads(m["content"])})
+        else:
+            out.append({"type": "text", "text": m["content"]})
+    return {"statusCode": 200, "headers": {"content-type": "application/json"},
+            "body": json.dumps({"messages": out})}
+
+
 def lambda_handler(event, context):
+    if "http" in event.get("requestContext", {}):
+        return web_handler(event)
     utterance = event.get("inputTranscript", "")
     intent = event.get("sessionState", {}).get("intent", {})
     print(json.dumps({"utterance": utterance, "intent": intent.get("name")}))
