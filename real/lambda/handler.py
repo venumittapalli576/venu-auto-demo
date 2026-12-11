@@ -20,6 +20,7 @@ CATALOG = json.loads((Path(__file__).parent / "catalog.json").read_text(encoding
 BUCKET = os.environ["CARDS_BUCKET"]
 AGENT = os.environ["RCS_AGENT_ARN"]
 URL_TTL = int(os.environ.get("URL_TTL_SECONDS", "3600"))
+CONFIG_SET = os.environ.get("CONFIGURATION_SET")  # delivery/read events -> CloudWatch Logs
 E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 
 _cfg = Config(retries={"max_attempts": 4, "mode": "standard"})
@@ -58,8 +59,9 @@ def lambda_handler(event, context):
     for card in cards:
         for i, content in enumerate(rcs_cards.BUILDERS[card](CATALOG, _image_url)):
             try:
+                extra = {"ConfigurationSetName": CONFIG_SET} if CONFIG_SET else {}
                 r = sms.send_rcs_message(DestinationPhoneNumber=phone, OriginationIdentity=AGENT,
-                                         RcsMessageContent=content)
+                                         RcsMessageContent=content, **extra)
                 results.append({"card": card, "part": i, "messageId": r["MessageId"]})
             except Exception as e:  # report and keep going
                 results.append({"card": card, "part": i, "error": f"{type(e).__name__}: {e}"[:300]})

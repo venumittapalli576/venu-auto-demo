@@ -92,6 +92,7 @@ def handler(monkeypatch):
     monkeypatch.setitem(sys.modules, "botocore.config", bc.config)
     monkeypatch.setenv("CARDS_BUCKET", "b")
     monkeypatch.setenv("RCS_AGENT_ARN", "arn:agent")
+    monkeypatch.setenv("CONFIGURATION_SET", "cs-test")
     import shutil
     shutil.copy(ROOT / "catalog.json", ROOT / "lambda" / "catalog.json")
     sys.modules.pop("handler", None)
@@ -105,6 +106,7 @@ def test_handler_sends_all_parts(handler):
     r = h.lambda_handler({"phone": "+15551234567", "cards": ["wheels", "compare"]}, None)
     assert r["ok"] and r["sent"] == 3 and len(sent) == 3
     assert all(s["OriginationIdentity"] == "arn:agent" for s in sent)
+    assert all(s["ConfigurationSetName"] == "cs-test" for s in sent)  # tracking on every send
 
 
 def test_handler_rejects_bad_input(handler):

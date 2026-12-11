@@ -27,6 +27,7 @@ Resources:
           RCS_AGENT_ARN: !Ref RcsAgentArn
           CARDS_BUCKET: !Ref CardsBucket
           URL_TTL_SECONDS: "3600"
+          CONFIGURATION_SET: !Ref RcsConfigurationSet
       Policies:
         - Version: "2012-10-17"
           Statement:
@@ -43,6 +44,45 @@ Resources:
               Resource: !Sub arn:${AWS::Partition}:s3:::${CardsBucket}
               Condition:
                 StringLike: { "s3:prefix": ["cards/*"] }
+
+  # ---------- delivery tracking: every RCS event (sent, delivered, read, failed) -> CloudWatch Logs ----------
+  RcsEventsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/sms-voice/venu-auto-demo-rcs-events
+      RetentionInDays: 14
+
+  RcsEventsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: sms-voice.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: write-rcs-events
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+                Resource: !Sub "${RcsEventsLogGroup.Arn}"
+
+  RcsConfigurationSet:
+    Type: AWS::SMSVOICE::ConfigurationSet
+    Properties:
+      ConfigurationSetName: venu-auto-demo-rcs
+      EventDestinations:
+        - EventDestinationName: cloudwatch-logs
+          Enabled: true
+          MatchingEventTypes: [ALL]
+          CloudWatchLogsDestination:
+            IamRoleArn: !GetAtt RcsEventsRole.Arn
+            LogGroupArn: !GetAtt RcsEventsLogGroup.Arn
 
   RcsSenderLogs:
     Type: AWS::Logs::LogGroup
