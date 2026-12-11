@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Deploy the RCS sender Lambda. Run from AWS CloudShell (us-east-1) in the repo's real/ folder.
+# Deploy the RCS sender Lambda. Run from AWS CloudShell in the region that holds your RCS agent.
+# Region: $REGION if set, else CloudShell's own region, else us-east-1.
 #   1) download VW press photos, render card images, sync them to the PRIVATE S3 bucket
 #   2) package the Lambda (code + catalog.json + current boto3) and deploy with SAM
 # After this, sends happen from Lambda, e.g.:
@@ -8,10 +9,14 @@
 #     --payload '{"to":"presentation","cards":["compare"]}'           # -> everyone in PRESENTATION_PHONES
 set -euo pipefail
 cd "$(dirname "$0")"
-REGION=us-east-1
+REGION=${REGION:-${AWS_REGION:-us-east-1}}
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 BUCKET="venu-auto-demo-private-$ACCOUNT"
 AGENT_ARN=$(aws pinpoint-sms-voice-v2 describe-rcs-agents --region $REGION --query 'RcsAgents[0].RcsAgentArn' --output text)
+if [ -z "$AGENT_ARN" ] || [ "$AGENT_ARN" = "None" ]; then
+  echo "No RCS agent found in $REGION. Create one in AWS End User Messaging SMS (this region), or set REGION=..."; exit 1
+fi
+echo "region $REGION, agent ${AGENT_ARN##*/}"
 # Recipient numbers stay out of git: keep them in ~/.venu-demo-phones (CloudShell home), e.g.
 #   DEFAULT_PHONE=+15551234567
 #   PRESENTATION_PHONES=+15551234567,+15557654321
@@ -36,10 +41,13 @@ python3 -c "import PIL" 2>/dev/null || pip3 install -q pillow
 python3 -I scripts/build_cards.py "$WORK/downloads" "$WORK/cards" > /dev/null
 
 echo "== 2/3 upload images to private bucket s3://$BUCKET/cards/"
-aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null || aws s3api create-bucket --bucket "$BUCKET" --region $REGION > /dev/null
-aws s3api put-public-access-block --bucket "$BUCKET" --public-access-block-configuration \
+if ! aws s3api head-bucket --bucket "$BUCKET" --region $REGION 2>/dev/null; then
+  if [ "$REGION" = "us-east-1" ]; then aws s3api create-bucket --bucket "$BUCKET" --region $REGION > /dev/null
+  else aws s3api create-bucket --bucket "$BUCKET" --region $REGION --create-bucket-configuration LocationConstraint=$REGION > /dev/null; fi
+fi
+aws s3api put-public-access-block --region $REGION --bucket "$BUCKET" --public-access-block-configuration \
   BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
-aws s3 sync "$WORK/cards" "s3://$BUCKET/cards/" --content-type image/jpeg --only-show-errors
+aws s3 sync "$WORK/cards" "s3://$BUCKET/cards/" --region $REGION --content-type image/jpeg --only-show-errors
 
 echo "== 3/3 package + deploy Lambda"
 rm -rf build && mkdir build
