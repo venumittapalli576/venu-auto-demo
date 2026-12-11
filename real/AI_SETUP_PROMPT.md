@@ -10,7 +10,12 @@ Copy the block below, then fill in the last two lines each time you ask.
 Help me with one step of an AWS console setup. I can only use the AWS web console: no terminal, no CLI, no git clone, no GitHub sign-in.
 
 What I'm building, in region us-west-2 (US West, Oregon):
-- An AWS End User Messaging SMS "RCS agent" with display name "Venu Auto Demo", in testing mode. Test phones are added as RBM testers and must show Verified.
+- The RCS setup, done fully in the AWS console under AWS End User Messaging SMS > RCS agents:
+  1. First confirm "RCS agents" appears in the left menu in us-west-2. If not, tell me: the setup must move to us-east-1.
+  2. Create an RCS agent with display name "Venu Auto Demo" (no VW name or logo). It starts in testing mode, which is all the demo needs.
+  3. In testing mode it only sends to phones added as RBM testers: agent > Testing tab > RBM tester management > Add RBM tester > Send verification code. The phone accepts the invite in its Messages app (RCS must be on: Google Messages, or iPhone on iOS 18+). Wait about 2 minutes between phones. Each must show Verified.
+  4. Copy the agent's ARN (arn:aws:sms-voice:us-west-2:...) for the Lambda.
+  5. Do NOT register the agent for carrier launch; that is only for messaging the public and takes weeks.
 - A private S3 bucket (Block all public access ON) with a folder named cards holding 7 images: model_atlas.jpg, model_tiguan.jpg, model_taos.jpg, model_id4.jpg, model_jetta.jpg, compare_atlas_tiguan.jpg, atlas_wheels.jpg. I have them in card-images.zip.
 - A Lambda named venu-auto-demo-rcs-sender: Python 3.12, arm64, handler handler.lambda_handler, 256 MB memory, 60 s timeout, code uploaded from rcs-sender-lambda.zip (I already have this file). Environment variables: CARDS_BUCKET (bucket name), RCS_AGENT_ARN (the agent's ARN), DEFAULT_PHONE (+1 number), PRESENTATION_PHONES (comma-separated +1 numbers).
 - An inline IAM policy on the Lambda's role allowing sms-voice:SendRcsMessage on *, s3:GetObject on arn:aws:s3:::BUCKET/cards/*, and s3:ListBucket on arn:aws:s3:::BUCKET.
