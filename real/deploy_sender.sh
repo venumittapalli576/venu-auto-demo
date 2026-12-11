@@ -4,13 +4,19 @@
 #   2) package the Lambda (code + catalog.json + current boto3) and deploy with SAM
 # After this, sends happen from Lambda, e.g.:
 #   aws lambda invoke --function-name venu-auto-demo-rcs-sender --cli-binary-format raw-in-base64-out \
-#     --payload '{"phone":"+15551234567","cards":["compare"]}' /dev/stdout
+#     --payload '{"cards":["compare"]}' /dev/stdout                 # -> your DEFAULT_PHONE
+#     --payload '{"to":"presentation","cards":["compare"]}'           # -> everyone in PRESENTATION_PHONES
 set -euo pipefail
 cd "$(dirname "$0")"
 REGION=us-east-1
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 BUCKET="venu-auto-demo-private-$ACCOUNT"
 AGENT_ARN=$(aws pinpoint-sms-voice-v2 describe-rcs-agents --region $REGION --query 'RcsAgents[0].RcsAgentArn' --output text)
+# Recipient numbers stay out of git: keep them in ~/.venu-demo-phones (CloudShell home), e.g.
+#   DEFAULT_PHONE=+15551234567
+#   PRESENTATION_PHONES=+15551234567,+15557654321
+DEFAULT_PHONE=""; PRESENTATION_PHONES=""
+[ -f "$HOME/.venu-demo-phones" ] && . "$HOME/.venu-demo-phones"
 WORK="$HOME/real"; mkdir -p "$WORK/downloads" "$WORK/cards"
 
 echo "== 1/3 render card images"
@@ -41,6 +47,7 @@ cp lambda/handler.py lambda/rcs_cards.py catalog.json build/
 pip3 install -q --upgrade --target build boto3   # current SDK: includes the RCS APIs
 sam deploy --template-file template.yaml --stack-name venu-auto-demo-rcs-sender --region $REGION \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset \
-  --parameter-overrides "RcsAgentArn=$AGENT_ARN" "CardsBucket=$BUCKET" > /tmp/deploy-sender.log 2>&1 \
+  --parameter-overrides "RcsAgentArn=$AGENT_ARN" "CardsBucket=$BUCKET" \
+    "DefaultPhone=$DEFAULT_PHONE" "PresentationPhones=$PRESENTATION_PHONES" > /tmp/deploy-sender.log 2>&1 \
   || { tail -30 /tmp/deploy-sender.log; exit 1; }
 echo "DEPLOYED venu-auto-demo-rcs-sender"

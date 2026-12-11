@@ -74,7 +74,7 @@ def card_model_list():
 def card_detail(key):
     m = MODELS[key]
     other = "tiguan" if key != "tiguan" else "atlas"
-    sub = f"{m['type']} · {m['seats']} seats · {m['hp']} hp · {m['mpg']} · from ${m['price']:,}"
+    sub = f"{m['year']} · from ${m['price']:,} · {m['desc']}"
     return [custom(panel(m["name"], sub, [
         f"Compare {m['name']} and {MODELS[other]['name']}",
         f"{m['name']} wheel options", f"Book a {m['name']} test drive", "Show my VW models"],
@@ -93,7 +93,7 @@ def card_compare(a, b):
 
 def card_wheels(key="atlas"):
     name = MODELS[key]["name"]
-    return [text(f"Here's your {name} with the black and chrome wheels."),
+    return [text(f"Here are the factory wheel options for the {MODELS[key]['year']} {name}."),
             custom(panel(f"{name} Wheel Options", "Tap a wheel to choose it", WHEELS,
                          img=image("wheels_grid.png")))]
 
@@ -153,10 +153,18 @@ def custom(template):
     return {"contentType": "CustomPayload", "content": json.dumps(template)}
 
 
+ALLOWED_ORIGIN = "https://venumittapalli576.github.io"  # only the published chat page may call the web endpoint
+
+
 def web_handler(event):
     """Lambda Function URL: POST {"text": "..."} -> {"messages": [{type: text|card, ...}]}."""
     import base64
+    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+    if headers.get("origin") != ALLOWED_ORIGIN:
+        return {"statusCode": 403, "body": "forbidden"}
     body = event.get("body") or "{}"
+    if len(body) > 2000:
+        return {"statusCode": 413, "body": "too large"}
     if event.get("isBase64Encoded"):
         body = base64.b64decode(body).decode("utf-8")
     try:

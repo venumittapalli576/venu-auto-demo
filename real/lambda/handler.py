@@ -1,6 +1,9 @@
 """Lambda: send vehicle cards to a phone over RCS (AWS End User Messaging).
 
-Event: {"phone": "+15551234567", "cards": ["wheels", "models", "compare"]}
+Event: {"cards": ["wheels", "models", "compare"], "phone": "+15551234567" | "to": "presentation"}
+- No phone/to: sends to DEFAULT_PHONE (the owner's test phone).
+- "to": "presentation": sends to every number in PRESENTATION_PHONES (comma-separated).
+  Phone numbers live only in Lambda environment variables, never in the repo.
 - Images are pre-rendered in a private S3 bucket (key: cards/<file>) and shared via presigned URLs.
 - Fails fast (before sending anything) if an image is missing, so a customer never gets half a set.
 - Continues past a single failed message and reports per-message results.
@@ -22,6 +25,9 @@ AGENT = os.environ["RCS_AGENT_ARN"]
 URL_TTL = int(os.environ.get("URL_TTL_SECONDS", "3600"))
 CONFIG_SET = os.environ.get("CONFIGURATION_SET")  # delivery/read events -> CloudWatch Logs
 E164 = re.compile(r"^\+[1-9]\d{7,14}$")
+DEFAULT_PHONE = os.environ.get("DEFAULT_PHONE", "")
+PRESENTATION = [p.strip() for p in os.environ.get("PRESENTATION_PHONES", "").split(",") if p.strip()]
+MAX_RECIPIENTS = 10
 
 _cfg = Config(retries={"max_attempts": 4, "mode": "standard"})
 s3 = boto3.client("s3", config=_cfg)
@@ -38,10 +44,13 @@ def _image_url(name):
 
 
 def lambda_handler(event, context):
-    phone = str(event.get("phone", ""))
+    if event.get("to") == "presentation":
+        phones = PRESENTATION
+    else:
+        phones = [str(event.get("phone") or DEFAULT_PHONE)]
     cards = event.get("cards") or ["wheels", "models", "compare"]
-    if not E164.match(phone):
-        return {"ok": False, "error": "phone must be E.164, e.g. +15551234567"}
+    if not phones or len(phones) > MAX_RECIPIENTS or not all(E164.match(p) for p in phones):
+        return {"ok": False, "error": "phone must be E.164, e.g. +15551234567 (check DEFAULT_PHONE / PRESENTATION_PHONES)"}
     unknown = [c for c in cards if c not in rcs_cards.BUILDERS]
     if unknown:
         return {"ok": False, "error": f"unknown cards {unknown}; choose from {sorted(rcs_cards.BUILDERS)}"}
@@ -56,15 +65,17 @@ def lambda_handler(event, context):
         return {"ok": False, "error": f"images missing in s3://{BUCKET}/cards/: {missing}"}
 
     results = []
-    for card in cards:
-        for i, content in enumerate(rcs_cards.BUILDERS[card](CATALOG, _image_url)):
-            try:
-                extra = {"ConfigurationSetName": CONFIG_SET} if CONFIG_SET else {}
-                r = sms.send_rcs_message(DestinationPhoneNumber=phone, OriginationIdentity=AGENT,
-                                         RcsMessageContent=content, **extra)
-                results.append({"card": card, "part": i, "messageId": r["MessageId"]})
-            except Exception as e:  # report and keep going
-                results.append({"card": card, "part": i, "error": f"{type(e).__name__}: {e}"[:300]})
+    for phone in phones:
+        for card in cards:
+            for i, content in enumerate(rcs_cards.BUILDERS[card](CATALOG, _image_url)):
+                try:
+                    extra = {"ConfigurationSetName": CONFIG_SET} if CONFIG_SET else {}
+                    r = sms.send_rcs_message(DestinationPhoneNumber=phone, OriginationIdentity=AGENT,
+                                             RcsMessageContent=content, **extra)
+                    results.append({"to": _mask(phone), "card": card, "part": i, "messageId": r["MessageId"]})
+                except Exception as e:  # report and keep going
+                    results.append({"to": _mask(phone), "card": card, "part": i,
+                                    "error": f"{type(e).__name__}: {e}"[:300]})
     ok = all("messageId" in r for r in results)
-    print(json.dumps({"to": _mask(phone), "cards": cards, "ok": ok, "results": results}))
+    print(json.dumps({"to": [_mask(p) for p in phones], "cards": cards, "ok": ok, "results": results}))
     return {"ok": ok, "sent": sum("messageId" in r for r in results), "results": results}

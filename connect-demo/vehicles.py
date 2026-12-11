@@ -1,16 +1,27 @@
-"""Sample vehicle data for the demo (approximate, for illustration only)."""
+"""Vehicle data for the web chat demo, read from the shared catalog.json (same source as the RCS sender).
+
+Lookup order: catalog.json next to this file (Lambda package), then ../real/catalog.json (repo).
+"""
+import json
+from pathlib import Path
 
 BASE_URL = "https://venumittapalli576.github.io/venu-auto-demo/cards"
 
-MODELS = {
-    "atlas":  {"name": "Atlas",  "type": "3-row SUV",    "seats": 7, "hp": 269, "mpg": "20/25",   "price": 38000, "color": (40, 60, 90)},
-    "tiguan": {"name": "Tiguan", "type": "Compact SUV",  "seats": 5, "hp": 201, "mpg": "24/31",   "price": 30000, "color": (150, 30, 40)},
-    "taos":   {"name": "Taos",   "type": "Small SUV",    "seats": 5, "hp": 174, "mpg": "28/36",   "price": 25000, "color": (30, 110, 90)},
-    "jetta":  {"name": "Jetta",  "type": "Sedan",        "seats": 5, "hp": 158, "mpg": "29/40",   "price": 22000, "color": (90, 90, 95)},
-    "id4":    {"name": "ID.4",   "type": "Electric SUV", "seats": 5, "hp": 282, "mpg": "291 mi range", "price": 40000, "color": (230, 230, 235)},
-}
+_here = Path(__file__).resolve().parent
+_path = next(p for p in (_here / "catalog.json", _here.parent / "real" / "catalog.json") if p.exists())
+CATALOG = json.loads(_path.read_text(encoding="utf-8"))
 
-WHEELS = ["19-inch", "20-inch", "21-inch", "Matte Black", "Chrome"]
+# Drawing colours for the illustrated (non-photo) web cards only.
+_COLORS = {"atlas": (40, 60, 90), "tiguan": (150, 30, 40), "taos": (30, 110, 90),
+           "jetta": (90, 90, 95), "id4": (230, 230, 235)}
+
+MODELS = {k: {"name": m["name"], "year": m["year"], "type": m["type"], "seats": m["seats"],
+              "power": m["power"], "price": m["msrp"], "desc": m["desc"], "slug": m["slug"],
+              "color": _COLORS.get(k, (90, 90, 95))}
+          for k, m in CATALOG["models"].items()}
+
+WHEELS = [o["chip"] for o in CATALOG["wheels"]["options"]]
+SOURCE = CATALOG["source_line"]
 
 # Aliases people may type -> model key
 ALIASES = {"atlas": "atlas", "tiguan": "tiguan", "taos": "taos", "jetta": "jetta",

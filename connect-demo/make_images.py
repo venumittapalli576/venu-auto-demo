@@ -81,17 +81,16 @@ def wheel(img, cx, cy, r, rim, spokes, style):
     d.ellipse([cx - hub, cy - hub, cx + hub, cy + hub], fill=(210, 210, 214), outline=dark, width=3)
 
 
-WHEEL_STYLE = {
-    "19-inch": ((200, 200, 205), 5, "split"),
-    "20-inch": ((190, 192, 198), 10, "spoke"),
-    "21-inch": ((225, 225, 228), 6, "turbine"),
-    "Matte Black": ((55, 55, 60), 10, "spoke"),
-    "Chrome": ((235, 238, 242), 5, "split"),
+WHEEL_STYLE = {  # keyed by catalog wheel chips (2027 Atlas)
+    '18" Two-tone': ((200, 200, 205), 5, "split"),
+    '20" Machined': ((190, 192, 198), 10, "spoke"),
+    '20" R-Line': ((55, 55, 60), 10, "spoke"),
+    '21" Machined': ((225, 225, 228), 6, "turbine"),
 }
 
 
 def wheel_slug(name):
-    return name.lower().replace(" ", "-")
+    return name.lower().replace('"', "in").replace(" ", "-")
 
 
 def wheels():
@@ -102,7 +101,7 @@ def wheels():
     # grid (screenshot style)
     img = Image.new("RGB", (900, 620), (246, 246, 248))
     d = ImageDraw.Draw(img)
-    slots = [(160, 150), (450, 150), (740, 150), (305, 430), (595, 430)]
+    slots = [(245, 150), (655, 150), (245, 430), (655, 430)]
     for name, (cx, cy) in zip(WHEELS, slots):
         wheel(img, cx, cy, 110, *WHEEL_STYLE[name])
         f = font(30)
@@ -121,7 +120,7 @@ def compare(a, b):
     for i, m in enumerate((ma, mb)):
         col = m["color"] if sum(m["color"]) < 600 else (150, 150, 158)
         car(d, 330 + i * 290, 110, 240, col, suv="SUV" in m["type"])
-    rows = [("Type", "type"), ("Seats", "seats"), ("Horsepower", "hp"), ("MPG / range", "mpg"), ("From", "price")]
+    rows = [("Type", "type"), ("Seats", "seats"), ("Power", "power"), ("Year", "year"), ("From", "price")]
     y = 240
     for label, k in rows:
         d.line([30, y - 8, 870, y - 8], fill=(230, 230, 235), width=2)
@@ -131,7 +130,7 @@ def compare(a, b):
             v = f"${v:,}" if k == "price" else str(v)
             d.text((330 + i * 290, y), v, font=font(32), fill=INK)
         y += 72
-    d.text((30, 590), "Sample data for demo purposes", font=font(20), fill=(140, 140, 145))
+    d.text((30, 590), "vw.com, Dec 2026 · MSRP excl. destination · demo", font=font(20), fill=(140, 140, 145))
     img.save(OUT / compare_image_name(a, b), optimize=True)
 
 

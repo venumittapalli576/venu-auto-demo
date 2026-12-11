@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p src
-cp lambda_function.py vehicles.py src/
+cp lambda_function.py vehicles.py ../real/catalog.json src/
 sam deploy \
   --template-file web-template.yaml \
   --stack-name venu-auto-demo-web \
@@ -16,4 +16,6 @@ URL=$(aws cloudformation describe-stacks --stack-name venu-auto-demo-web --regio
   --query "Stacks[0].Outputs[?OutputKey=='ChatApiUrl'].OutputValue" --output text)
 echo "CHAT_API_URL=$URL"
 echo "--- smoke test ---"
-curl -s -X POST "$URL" -H 'content-type: application/json' -d '{"text":"compare atlas and tiguan"}' | head -c 300; echo
+curl -s -X POST "$URL" -H 'content-type: application/json' -H 'origin: https://venumittapalli576.github.io' -d '{"text":"compare atlas and tiguan"}' | head -c 300; echo
+echo "--- without the site origin (expect 403) ---"
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$URL" -H 'content-type: application/json' -d '{"text":"hi"}'

@@ -93,6 +93,8 @@ def handler(monkeypatch):
     monkeypatch.setenv("CARDS_BUCKET", "b")
     monkeypatch.setenv("RCS_AGENT_ARN", "arn:agent")
     monkeypatch.setenv("CONFIGURATION_SET", "cs-test")
+    monkeypatch.setenv("DEFAULT_PHONE", "+15550000001")
+    monkeypatch.setenv("PRESENTATION_PHONES", "+15550000001, +15550000002")
     import shutil
     shutil.copy(ROOT / "catalog.json", ROOT / "lambda" / "catalog.json")
     sys.modules.pop("handler", None)
@@ -121,3 +123,16 @@ def test_handler_sends_nothing_if_image_missing(handler, monkeypatch):
     monkeypatch.setattr(rcs_cards, "images_needed", lambda cards, cat: ["missing.jpg"])
     r = h.lambda_handler({"phone": "+15551234567", "cards": ["compare"]}, None)
     assert not r["ok"] and "missing" in r["error"] and sent == []
+
+
+def test_default_phone_used_when_none_given(handler):
+    h, sent, _ = handler
+    r = h.lambda_handler({"cards": ["compare"]}, None)
+    assert r["ok"] and [s["DestinationPhoneNumber"] for s in sent] == ["+15550000001"]
+
+
+def test_presentation_sends_to_every_number(handler):
+    h, sent, _ = handler
+    r = h.lambda_handler({"to": "presentation", "cards": ["compare"]}, None)
+    assert r["ok"] and sorted(s["DestinationPhoneNumber"] for s in sent) == ["+15550000001", "+15550000002"]
+    assert all("+1555" not in x["to"] for x in r["results"])  # masked in results

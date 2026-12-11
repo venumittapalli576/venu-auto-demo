@@ -9,6 +9,14 @@ Parameters:
   CardsBucket:
     Type: String
     Description: Private S3 bucket holding pre-rendered card images under cards/.
+  DefaultPhone:
+    Type: String
+    Default: ""
+    Description: Owner's test phone (E.164). Used when an event names no recipient. Not stored in the repo.
+  PresentationPhones:
+    Type: String
+    Default: ""
+    Description: Comma-separated E.164 numbers for {"to":"presentation"}. Not stored in the repo.
 
 Resources:
   RcsSenderFunction:
@@ -28,6 +36,8 @@ Resources:
           CARDS_BUCKET: !Ref CardsBucket
           URL_TTL_SECONDS: "3600"
           CONFIGURATION_SET: !Ref RcsConfigurationSet
+          DEFAULT_PHONE: !Ref DefaultPhone
+          PRESENTATION_PHONES: !Ref PresentationPhones
       Policies:
         - Version: "2012-10-17"
           Statement:

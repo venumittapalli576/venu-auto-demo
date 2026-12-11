@@ -13,7 +13,7 @@ CASES = [
     ("compare VW Atlas and Tiguan", "Panel"),
     ("compare jetta vs id.4", "Panel"),
     ("Atlas wheel options", "Panel"),
-    ("Matte Black", "QuickReply"),
+    ('20" R-Line', "QuickReply"),
     ("Book a test drive", "TimePicker"),
     ("Tiguan details", "Panel"),
 ]
