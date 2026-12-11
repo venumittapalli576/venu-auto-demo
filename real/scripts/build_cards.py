@@ -2,8 +2,8 @@
 
 python build_cards.py <downloads_dir> <out_dir>
 
-Design: each card sits on a pale tint of the car's own factory paint ("paint chip"), with the
-paint's deep tone for type. One family (Barlow Semi Condensed, OFL, bundled in ../fonts).
+Design ("bold showroom"): a dark studio with a lit, glossy floor; the car stands in a spotlight with
+its reflection, model name and price set large in white. The paint name is a quiet detail. One family (Barlow Semi Condensed, OFL, bundled in ../fonts).
 Sizes follow Google RCS card geometry: the phone zooms and centre-crops media to the card box,
 so every canvas matches its box and keeps content inside the crop-safe area.
   - carousel card  MEDIUM width (296dp) x MEDIUM (168dp) -> 1184 x 672 (4 px per dp);
@@ -17,7 +17,7 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 SRC, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
@@ -96,6 +96,46 @@ def backdrop(w, h, pal, horizon):
     return c
 
 
+STUDIO_TOP, STUDIO_MID, FLOOR_LIT, FLOOR_DARK = (20, 22, 25), (44, 48, 53), (78, 83, 89), (16, 18, 20)
+WHITE, SOFT = (245, 246, 247), (170, 177, 184)
+
+
+def studio(w, h, horizon, spot_x=None):
+    """Charcoal wall with a soft spotlight, glossy floor that is brightest at the horizon."""
+    c = Image.new("RGBA", (w, h), STUDIO_TOP + (255,))
+    d = ImageDraw.Draw(c)
+    for y in range(horizon):
+        t = (y / horizon) ** 1.6
+        d.line([(0, y), (w, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(STUDIO_TOP, STUDIO_MID)) + (255,))
+    for y in range(horizon, h):
+        t = ((y - horizon) / max(1, h - horizon)) ** 0.7
+        d.line([(0, y), (w, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(FLOOR_LIT, FLOOR_DARK)) + (255,))
+    spot = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    sx = w / 2 if spot_x is None else spot_x
+    ImageDraw.Draw(spot).ellipse([sx - w * 0.42, horizon - h * 0.55, sx + w * 0.42, horizon + h * 0.12],
+                                 fill=(255, 255, 255, 34))
+    c.alpha_composite(spot.filter(ImageFilter.GaussianBlur(w * 0.08)))
+    return c
+
+
+def place_car_studio(canvas, car, cx, ground_y):
+    """Car on a glossy floor: faded mirror reflection, then a tight contact shadow, then the car."""
+    x, y = int(cx - car.width / 2), int(ground_y - car.height)
+    refl = ImageOps.flip(car)
+    fade = Image.new("L", refl.size, 0)
+    fd = ImageDraw.Draw(fade)
+    depth = int(refl.height * 0.45)
+    for i in range(depth):
+        fd.line([(0, i), (refl.width, i)], fill=int(70 * (1 - i / depth) ** 2))
+    refl.putalpha(ImageChops.multiply(refl.getchannel("A"), fade))
+    canvas.alpha_composite(refl, (x, int(ground_y) - 4))
+    sw, sh = int(car.width * 0.86), max(10, car.height // 16)
+    layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(layer).ellipse([cx - sw / 2, ground_y - sh / 2, cx + sw / 2, ground_y + sh / 2], fill=(0, 0, 0, 170))
+    canvas.alpha_composite(layer.filter(ImageFilter.GaussianBlur(8)))
+    canvas.alpha_composite(car, (x, y))
+
+
 def text_c(d, cx, y, txt, f, fill):
     d.text((cx - d.textlength(txt, font=f) / 2, y), txt, font=f, fill=fill)
 
@@ -107,43 +147,41 @@ def save(im, name):
 
 
 def model_card(key):
-    """Carousel card (MEDIUM width 296dp x MEDIUM height 168dp, ~1.76:1): the car on its paint chip,
-    plus the paint's name. Model name and price are card text, so they are not repeated here."""
+    """Carousel card, MEDIUM width x MEDIUM height (296 x 168dp, ~1.76:1)."""
     m, pal = MODELS[key], palette(key)
     W, H = 1184, 672
-    c = backdrop(W, H, pal, horizon=500)
-    place_car(c, cutout(m["cut"], 860, 470), W / 2 + 120, 540)
+    c = studio(W, H, horizon=560, spot_x=W * 0.62)
+    place_car_studio(c, cutout(m["cut"], 820, 400), W * 0.62, 590)
     d = ImageDraw.Draw(c)
-    # swatch + paint name, bottom-left, clear of the car
-    d.ellipse([56, 584, 104, 632], fill=pal["paint"] + (255,), outline=pal["deep"] + (255,), width=3)
-    d.text((124, 576), m["paint"], font=font(50, "Medium"), fill=pal["deep"])
+    d.text((60, 40), m["name"], font=font(118, "Bold"), fill=WHITE)
+    d.text((64, 176), f"from ${m['msrp']:,}", font=font(58, "Medium"), fill=SOFT)
+    # paint name, bottom-left on the floor, with a swatch of the real colour
+    d.ellipse([62, 604, 94, 636], fill=pal["paint"] + (255,), outline=(120, 126, 132, 255), width=2)
+    d.text((110, 598), m["paint"], font=font(40, "Medium"), fill=SOFT)
     save(c, f"model_{key}.jpg")
 
 
 def compare_card(a="atlas", b="tiguan"):
-    """Top: each car on its own paint chip. Bottom: one shared spec sheet, values in each paint's deep tone."""
-    pa, pb = palette(a), palette(b)
+    """Both cars on one studio floor; names and prices above, the three deciding specs below."""
     W, H = STD_W, STD_H
-    top = 470
-    c = Image.new("RGBA", (W, H), (250, 250, 248, 255))
-    c.paste(backdrop(W // 2, top, pa, 380), (0, 0))
-    c.paste(backdrop(W - W // 2, top, pb, 380), (W // 2, 0))
-    col_l, col_r = SAFE_X0 + 245, SAFE_X0 + SAFE_W - 245
+    c = studio(W, H, horizon=470)
+    col_l, col_r = SAFE_X0 + 255, SAFE_X0 + SAFE_W - 255
     for k, cx in ((a, col_l), (b, col_r)):
-        place_car(c, cutout(MODELS[k]["cut"], 600, 300), cx + (-30 if k == a else 30), 420)
+        place_car_studio(c, cutout(MODELS[k]["cut"], 470, 260), cx, 500)
     d = ImageDraw.Draw(c)
-    for k, cx, pal in ((a, col_l, pa), (b, col_r, pb)):
-        text_c(d, cx, 500, MODELS[k]["name"], font(72, "Bold"), pal["deep"])
+    for k, cx in ((a, col_l), (b, col_r)):
+        text_c(d, cx, 46, MODELS[k]["name"], font(92, "Bold"), WHITE)
+        text_c(d, cx, 150, f"from ${MODELS[k]['msrp']:,}", font(52, "Medium"), SOFT)
     rows = [r for r in CATALOG["compare"][f"{a}_{b}"]["rows"] if r[0] in ("Seating", "Max cargo", "Towing")]
     labels = {"Seating": "Seats", "Max cargo": "Cargo", "Towing": "Towing"}
-    y = 625
+    y = 640
     for label, va, vb in rows:
         va, vb = (v.replace(" lbs", " lb") for v in (va, vb))
-        d.line([SAFE_X0 + 20, y - 16, SAFE_X0 + SAFE_W - 20, y - 16], fill=(222, 224, 222), width=2)
-        text_c(d, col_l, y, va, font(78, "SemiBold"), pa["deep"])
-        text_c(d, col_r, y, vb, font(78, "SemiBold"), pb["deep"])
-        text_c(d, W / 2, y + 22, labels[label], font(46, "Medium"), (96, 100, 104))
-        y += 118
+        d.line([SAFE_X0 + 20, y - 18, SAFE_X0 + SAFE_W - 20, y - 18], fill=(70, 75, 80), width=2)
+        text_c(d, col_l, y, va, font(80, "SemiBold"), WHITE)
+        text_c(d, col_r, y, vb, font(80, "SemiBold"), WHITE)
+        text_c(d, W / 2, y + 22, labels[label], font(46, "Medium"), SOFT)
+        y += 116
     save(c, f"compare_{a}_{b}.jpg")
 
 
@@ -164,7 +202,14 @@ def wheels_card():
     for i in range(420):
         sd.line([(0, i), (STD_W, i)], fill=(8, 12, 14, int(215 * min(1, i / 300) ** 1.4)))
     c.alpha_composite(shade, (0, STD_H - 420))
+    top = Image.new("RGBA", (STD_W, 260), (0, 0, 0, 0))
+    td = ImageDraw.Draw(top)
+    for i in range(260):
+        td.line([(0, i), (STD_W, i)], fill=(8, 12, 14, int(170 * (1 - i / 260) ** 1.5)))
+    c.alpha_composite(top, (0, 0))
     d = ImageDraw.Draw(c)
+    m = MODELS[w["model"]]
+    d.text((SAFE_X0 + 36, 44), f"{m['name']} wheels", font=font(92, "Bold"), fill=WHITE)
     opts = w["options"]
     step = SAFE_W / len(opts)
     for i, o in enumerate(opts):
