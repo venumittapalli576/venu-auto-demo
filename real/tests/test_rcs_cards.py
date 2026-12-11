@@ -43,6 +43,8 @@ def test_payloads_respect_rcs_limits(name):
         car = m["Content"].get("Carousel")
         if car:
             assert 2 <= len(car["CardContents"]) <= 10
+            # AWS rejects TALL media inside carousels (FIELD_VALIDATION_FAILED on Media.Height)
+            assert all(cc["Media"]["Height"] in ("SHORT", "MEDIUM") for cc in car["CardContents"])
         assert len(json.dumps(m)) < 8000
 
 

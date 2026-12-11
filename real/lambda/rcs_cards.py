@@ -53,7 +53,7 @@ def models(cat, image_url):
     ordered = sorted(cat["models"].items(), key=lambda kv: kv[1]["msrp"])   # cheapest first
     cards = [{"Title": f"{m['year']} {m['name']}, from ${m['msrp']:,}",
               "Description": m["short"],
-              "Media": {"FileUrl": image_url(f"model_{k}.jpg"), "Height": "TALL"},
+              "Media": {"FileUrl": image_url(f"model_{k}.jpg"), "Height": "MEDIUM"},
               "Suggestions": [link("View on vw.com", VW.format(m["slug"])), reply(f"Compare {m['name']}")]}
              for k, m in ordered]
     if not 2 <= len(cards) <= 10:

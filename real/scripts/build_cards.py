@@ -6,7 +6,8 @@ Design: each card sits on a pale tint of the car's own factory paint ("paint chi
 paint's deep tone for type. One family (Barlow Semi Condensed, OFL, bundled in ../fonts).
 Sizes follow Google RCS card geometry: the phone zooms and centre-crops media to the card box,
 so every canvas matches its box and keeps content inside the crop-safe area.
-  - carousel card  MEDIUM width (296dp) x TALL (264dp)   -> 1184 x 1056 (4 px per dp)
+  - carousel card  MEDIUM width (296dp) x MEDIUM (168dp) -> 1184 x 672 (4 px per dp);
+    AWS rejects TALL media in carousels
   - standalone card TALL, recommended 3:2                -> 1500 x 1000; narrow phones crop the
     sides, so content stays inside the central SAFE_W.
 Minimum type size ~44 px (about 12pt on the phone).
@@ -106,15 +107,16 @@ def save(im, name):
 
 
 def model_card(key):
-    """Carousel card: the car, its paint chip and the paint's name. Name and price are card text."""
+    """Carousel card (MEDIUM width 296dp x MEDIUM height 168dp, ~1.76:1): the car on its paint chip,
+    plus the paint's name. Model name and price are card text, so they are not repeated here."""
     m, pal = MODELS[key], palette(key)
-    W, H = 1184, 1056
-    c = backdrop(W, H, pal, horizon=760)
-    place_car(c, cutout(m["cut"], 1060, 600), W / 2, 800)
+    W, H = 1184, 672
+    c = backdrop(W, H, pal, horizon=500)
+    place_car(c, cutout(m["cut"], 860, 470), W / 2 + 120, 540)
     d = ImageDraw.Draw(c)
-    # swatch + paint name, bottom-left: the one piece of information the photo can't say
-    d.ellipse([72, 916, 124, 968], fill=pal["paint"] + (255,), outline=pal["deep"] + (255,), width=3)
-    d.text((146, 909), m["paint"], font=font(54, "Medium"), fill=pal["deep"])
+    # swatch + paint name, bottom-left, clear of the car
+    d.ellipse([56, 584, 104, 632], fill=pal["paint"] + (255,), outline=pal["deep"] + (255,), width=3)
+    d.text((124, 576), m["paint"], font=font(50, "Medium"), fill=pal["deep"])
     save(c, f"model_{key}.jpg")
 
 
