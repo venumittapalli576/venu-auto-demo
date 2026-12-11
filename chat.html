@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Venu Auto Demo Chat</title>
+<meta name="theme-color" content="#1A4D8F">
+<style>
+  :root {
+    --brand: #1A4D8F; --bg: #f2f2f7; --surface: #ffffff; --ink: #1c1c1e; --muted: #6e6e73;
+    --me: #1A4D8F; --me-ink: #ffffff; --line: #e3e3e8; --chip: #e8eef7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #000000; --surface: #1c1c1e; --ink: #f2f2f7; --muted: #a1a1a6;
+      --me: #3a74c4; --line: #2c2c2e; --chip: #1f2a3a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         display: flex; flex-direction: column; }
+  header { background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; align-items: center; gap: 10px;
+           padding-top: calc(10px + env(safe-area-inset-top)); }
+  header img { width: 36px; height: 36px; border-radius: 50%; }
+  header b { display: block; } header small { color: var(--muted); }
+  #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; } .row.me { justify-content: flex-end; }
+  .bubble { max-width: 80%; padding: 9px 13px; border-radius: 18px; background: var(--surface); white-space: pre-wrap; word-wrap: break-word; }
+  .me .bubble { background: var(--me); color: var(--me-ink); }
+  .card { width: min(340px, 88%); background: var(--surface); border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+  .card .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .card .head .sub { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .card .hero { width: 100%; display: block; background: #eef1f6; }
+  .card .body { padding: 10px 12px; }
+  .card .body .sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .opt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-top: 1px solid var(--line);
+         background: none; color: var(--ink); font: inherit; cursor: pointer; }
+  .opt:hover, .opt:focus-visible { background: var(--chip); outline: none; }
+  .opt img { width: 64px; height: 40px; object-fit: cover; border-radius: 6px; flex: none; }
+  .opt .t { font-weight: 600; } .opt .s { color: var(--muted); font-size: 13px; }
+  .btn { display: block; width: 100%; padding: 11px 12px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--brand);
+         font: inherit; font-weight: 600; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn { color: #7fb0ff; } }
+  .btn:hover, .btn:focus-visible { background: var(--chip); outline: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; max-width: 92%; }
+  .chip { border: 1px solid var(--brand); color: var(--brand); background: var(--surface); border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip { color: #7fb0ff; border-color: #7fb0ff; } }
+  .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 12px 12px; }
+  .slots .day { grid-column: 1 / -1; color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .slot { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 8px 4px; font: inherit; font-size: 14px; cursor: pointer; }
+  .slot:hover { border-color: var(--brand); }
+  .used { opacity: .55; pointer-events: none; }
+  form { display: flex; gap: 8px; padding: 10px 12px; background: var(--surface); border-top: 1px solid var(--line);
+         padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 20px; padding: 10px 14px; font: inherit; background: var(--bg); color: var(--ink); }
+  form button { border: 0; border-radius: 20px; padding: 0 16px; background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .typing { color: var(--muted); font-size: 14px; padding-left: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="logo_224.png" alt="" onerror="this.style.display='none'">
+  <div><b>Venu Auto Demo</b><small>Demo assistant · sample data</small></div>
+</header>
+<main id="log" aria-live="polite"></main>
+<form id="f" autocomplete="off">
+  <input id="q" placeholder="Ask about VW models…" aria-label="Message" enterkeyhint="send">
+  <button type="submit">Send</button>
+</form>
+<script>
+const API = "https://xsjzn7hkrey77ncxw3zio4tnw40xucex.lambda-url.us-east-1.on.aws/";
+const log = document.getElementById("log");
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function scroll() { log.scrollTop = log.scrollHeight; }
+function row(who, child) { const r = el("div", "row " + who); r.appendChild(child); log.appendChild(r); scroll(); return r; }
+function say(text) { row("me", el("div", "bubble", text)); }
+
+function lock(container) { container.querySelectorAll("button").forEach(b => b.classList.add("used")); }
+
+function choose(container, text) { lock(container); say(text); send(text); }
+
+function renderCard(card) {
+  const c = card.data && card.data.content || {};
+  const type = card.templateType;
+  if (type === "QuickReply") {
+    const wrap = el("div");
+    wrap.appendChild(el("div", "bubble", c.title));
+    const chips = el("div", "chips");
+    (c.elements || []).forEach(o => {
+      const b = el("button", "chip", o.title);
+      b.onclick = () => choose(chips, o.title);
+      chips.appendChild(b);
+    });
+    wrap.appendChild(chips);
+    return wrap;
+  }
+  const box = el("div", "card");
+  if (type === "Panel") {
+    if (c.imageData) { const i = el("img", "hero"); i.src = c.imageData; i.alt = c.imageDescription || c.title || ""; box.appendChild(i); }
+    const b = el("div", "body"); b.appendChild(el("div", null, c.title)).style.fontWeight = 600;
+    if (c.subtitle) b.appendChild(el("div", "sub", c.subtitle));
+    box.appendChild(b);
+    (c.elements || []).forEach(o => { const btn = el("button", "btn", o.title); btn.onclick = () => choose(box, o.title); box.appendChild(btn); });
+  } else if (type === "ListPicker") {
+    const h = el("div", "head"); const t = el("div"); t.appendChild(el("div", null, c.title));
+    if (c.subtitle) t.appendChild(el("div", "sub", c.subtitle)); h.appendChild(t); box.appendChild(h);
+    (c.elements || []).forEach(o => {
+      const btn = el("button", "opt");
+      if (o.imageData) { const i = el("img"); i.src = o.imageData; i.alt = ""; btn.appendChild(i); }
+      const txt = el("div"); txt.appendChild(el("div", "t", o.title)); if (o.subtitle) txt.appendChild(el("div", "s", o.subtitle));
+      btn.appendChild(txt); btn.onclick = () => choose(box, o.title); box.appendChild(btn);
+    });
+  } else if (type === "TimePicker") {
+    const b = el("div", "body"); b.appendChild(el("div", null, c.title)).style.fontWeight = 600;
+    if (c.subtitle) b.appendChild(el("div", "sub", c.subtitle)); box.appendChild(b);
+    const g = el("div", "slots"); let lastDay = "";
+    (c.timeslots || []).forEach(s => {
+      const d = new Date(s.date);
+      const day = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+      if (day !== lastDay) { g.appendChild(el("div", "day", day)); lastDay = day; }
+      const label = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+      const btn = el("button", "slot", label);
+      btn.onclick = () => { lock(g); say(day + ", " + label); send(s.date); };
+      g.appendChild(btn);
+    });
+    box.appendChild(g);
+  } else {
+    box.appendChild(el("div", "body", JSON.stringify(card)));
+  }
+  return box;
+}
+
+async function send(text) {
+  const t = row("bot", el("div", "typing", "typing…"));
+  try {
+    const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    t.remove();
+    (data.messages || []).forEach(m => row("bot", m.type === "card" ? renderCard(m.card) : el("div", "bubble", m.text)));
+  } catch (e) {
+    t.remove();
+    row("bot", el("div", "bubble", "Sorry, I couldn't reach the server (" + e.message + "). Try again in a moment."));
+  }
+}
+
+document.getElementById("f").addEventListener("submit", e => {
+  e.preventDefault();
+  const q = document.getElementById("q"); const text = q.value.trim();
+  if (!text) return; q.value = ""; say(text); send(text);
+});
+send("menu");
+</script>
+</body>
+</html>
