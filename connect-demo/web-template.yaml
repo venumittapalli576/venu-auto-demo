@@ -2,6 +2,15 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: Venu Auto Demo - card Lambda behind a public Function URL for the GitHub Pages chat page.
 
+Parameters:
+  ReservedConcurrency:
+    Type: Number
+    Default: 0
+    Description: Hard ceiling for the public chat Lambda (e.g. 5) once the account limit is raised. 0 = not set (needed while the account limit is 10).
+
+Conditions:
+  SetReserved: !Not [!Equals [!Ref ReservedConcurrency, 0]]
+
 Resources:
   CardsWebFunction:
     Type: AWS::Serverless::Function
@@ -11,6 +20,7 @@ Resources:
       Handler: lambda_function.lambda_handler
       CodeUri: ./src
       Timeout: 3
+      ReservedConcurrentExecutions: !If [SetReserved, !Ref ReservedConcurrency, !Ref AWS::NoValue]
       MemorySize: 256
       FunctionUrlConfig:
         AuthType: NONE

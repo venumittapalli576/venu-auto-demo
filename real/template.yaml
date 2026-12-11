@@ -18,6 +18,14 @@ Parameters:
     Default: ""
     Description: Comma-separated E.164 numbers for {"to":"presentation"}. Not stored in the repo.
 
+  ReservedConcurrency:
+    Type: Number
+    Default: 0
+    Description: Slots kept for the RCS sender (e.g. 5) once the account limit is raised. 0 = not set (needed while the account limit is 10).
+
+Conditions:
+  SetReserved: !Not [!Equals [!Ref ReservedConcurrency, 0]]
+
 Resources:
   RcsSenderFunction:
     Type: AWS::Serverless::Function
@@ -27,6 +35,7 @@ Resources:
       Runtime: python3.12
       Architectures: [arm64]
       Handler: handler.lambda_handler
+      ReservedConcurrentExecutions: !If [SetReserved, !Ref ReservedConcurrency, !Ref AWS::NoValue]
       CodeUri: ./build
       Timeout: 60
       MemorySize: 256

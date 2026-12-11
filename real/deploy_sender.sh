@@ -48,6 +48,6 @@ pip3 install -q --upgrade --target build boto3   # current SDK: includes the RCS
 sam deploy --template-file template.yaml --stack-name venu-auto-demo-rcs-sender --region $REGION \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset \
   --parameter-overrides "RcsAgentArn=$AGENT_ARN" "CardsBucket=$BUCKET" \
-    "DefaultPhone=$DEFAULT_PHONE" "PresentationPhones=$PRESENTATION_PHONES" > /tmp/deploy-sender.log 2>&1 \
+    "DefaultPhone=$DEFAULT_PHONE" "PresentationPhones=$PRESENTATION_PHONES" "ReservedConcurrency=${RESERVED:-0}" > /tmp/deploy-sender.log 2>&1 \
   || { tail -30 /tmp/deploy-sender.log; exit 1; }
 echo "DEPLOYED venu-auto-demo-rcs-sender"

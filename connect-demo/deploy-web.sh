@@ -11,7 +11,8 @@ sam deploy \
   --resolve-s3 \
   --capabilities CAPABILITY_IAM \
   --no-confirm-changeset \
-  --no-fail-on-empty-changeset > /tmp/deploy-web.log 2>&1 || { tail -30 /tmp/deploy-web.log; exit 1; }
+  --no-fail-on-empty-changeset \
+  --parameter-overrides "ReservedConcurrency=${RESERVED:-0}" > /tmp/deploy-web.log 2>&1 || { tail -30 /tmp/deploy-web.log; exit 1; }
 URL=$(aws cloudformation describe-stacks --stack-name venu-auto-demo-web --region us-east-1 \
   --query "Stacks[0].Outputs[?OutputKey=='ChatApiUrl'].OutputValue" --output text)
 echo "CHAT_API_URL=$URL"
