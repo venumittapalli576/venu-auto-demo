@@ -1,0 +1,171 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Venu Auto Demo - Amazon Connect chat with Lex V2 bot returning interactive vehicle cards.
+
+Parameters:
+  InstanceAlias:
+    Type: String
+    Description: Globally unique Amazon Connect instance alias (lowercase, digits, hyphens).
+
+Resources:
+  # ---------- Lambda: picks and builds the card ----------
+  CardsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: venu-auto-demo-cards
+      Runtime: python3.12
+      Handler: lambda_function.lambda_handler
+      CodeUri: ./src
+      Timeout: 10
+      MemorySize: 256
+
+  # ---------- Lex V2 bot ----------
+  LexRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lexv2.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: polly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: polly:SynthesizeSpeech
+                Resource: "*"
+
+  Bot:
+    Type: AWS::Lex::Bot
+    Properties:
+      Name: VenuAutoDemoBot
+      RoleArn: !GetAtt LexRole.Arn
+      DataPrivacy: { ChildDirected: false }
+      IdleSessionTTLInSeconds: 600
+      AutoBuildBotLocales: true
+      BotLocales:
+        - LocaleId: en_US
+          NluConfidenceThreshold: 0.40
+          Intents:
+            - Name: Menu
+              Description: Greetings and menu requests
+              SampleUtterances:
+                - Utterance: hi
+                - Utterance: hello
+                - Utterance: menu
+                - Utterance: help
+                - Utterance: start
+              FulfillmentCodeHook: { Enabled: true }
+            - Name: FallbackIntent
+              Description: Everything else goes to the Lambda, which picks the card
+              ParentIntentSignature: AMAZON.FallbackIntent
+              FulfillmentCodeHook: { Enabled: true }
+
+  BotVersion:
+    Type: AWS::Lex::BotVersion
+    Properties:
+      BotId: !Ref Bot
+      BotVersionLocaleSpecification:
+        - LocaleId: en_US
+          BotVersionLocaleDetails: { SourceBotVersion: DRAFT }
+
+  BotAlias:
+    Type: AWS::Lex::BotAlias
+    Properties:
+      BotId: !Ref Bot
+      BotAliasName: live
+      BotVersion: !GetAtt BotVersion.BotVersion
+      BotAliasLocaleSettings:
+        - LocaleId: en_US
+          BotAliasLocaleSetting:
+            Enabled: true
+            CodeHookSpecification:
+              LambdaCodeHook:
+                CodeHookInterfaceVersion: "1.0"
+                LambdaArn: !GetAtt CardsFunction.Arn
+
+  LexInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt CardsFunction.Arn
+      Principal: lexv2.amazonaws.com
+      SourceArn: !GetAtt BotAlias.Arn
+
+  # ---------- Amazon Connect ----------
+  ConnectInstance:
+    Type: AWS::Connect::Instance
+    Properties:
+      IdentityManagementType: CONNECT_MANAGED
+      InstanceAlias: !Ref InstanceAlias
+      Attributes:
+        InboundCalls: true
+        OutboundCalls: false
+        ContactflowLogs: true
+
+  BotAssociation:
+    Type: AWS::Connect::IntegrationAssociation
+    Properties:
+      InstanceId: !GetAtt ConnectInstance.Arn
+      IntegrationType: LEX_BOT
+      IntegrationArn: !GetAtt BotAlias.Arn
+
+  ChatFlow:
+    Type: AWS::Connect::ContactFlow
+    DependsOn: BotAssociation
+    Properties:
+      InstanceArn: !GetAtt ConnectInstance.Arn
+      Name: Venu Auto Demo Chat
+      Type: CONTACT_FLOW
+      Description: Hands the chat to the Lex bot, which replies with interactive cards.
+      Content: !Sub |
+        {
+          "Version": "2019-10-30",
+          "StartAction": "lex",
+          "Actions": [
+            {
+              "Identifier": "lex",
+              "Type": "ConnectParticipantWithLexBot",
+              "Parameters": {
+                "Text": "Hi! I'm the Venu Auto Demo assistant. Ask me about VW models, or type menu.",
+                "LexV2Bot": { "AliasArn": "${BotAlias.Arn}" }
+              },
+              "Transitions": {
+                "NextAction": "bye",
+                "Conditions": [],
+                "Errors": [
+                  { "NextAction": "bye", "ErrorType": "NoMatchingCondition" },
+                  { "NextAction": "bye", "ErrorType": "NoMatchingError" }
+                ]
+              }
+            },
+            {
+              "Identifier": "bye",
+              "Type": "MessageParticipant",
+              "Parameters": { "Text": "Thanks for chatting with Venu Auto Demo!" },
+              "Transitions": {
+                "NextAction": "end",
+                "Errors": [ { "NextAction": "end", "ErrorType": "NoMatchingError" } ]
+              }
+            },
+            {
+              "Identifier": "end",
+              "Type": "DisconnectParticipant",
+              "Parameters": {},
+              "Transitions": {}
+            }
+          ]
+        }
+
+Outputs:
+  ConnectInstanceId:
+    Value: !GetAtt ConnectInstance.Id
+  ConnectInstanceArn:
+    Value: !GetAtt ConnectInstance.Arn
+  ChatFlowArn:
+    Value: !GetAtt ChatFlow.ContactFlowArn
+  BotAliasArn:
+    Value: !GetAtt BotAlias.Arn
