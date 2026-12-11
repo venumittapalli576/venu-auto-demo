@@ -1,8 +1,10 @@
 """Render demo RCS card images from VW press photos (media.vw.com) + vw.com specs.
 
 python build_cards.py <downloads_dir> <out_dir>
+All data comes from ../catalog.json (the single source shared with the sender Lambda).
 Outputs JPEGs sized for RCS rich cards / carousels.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -11,33 +13,14 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 SRC, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
 
-# Data scraped from vw.com model pages and the 2027 Atlas press kit (media.vw.com), Dec 2026.
-MODELS = {
-    "atlas":  dict(name="Atlas",  year=2027, msrp=41610, cut="20064-27-atlas-sel-premium-sacramentogreen-driverfront1.png",
-                   stats=[("282 hp", "turbo engine"), ("7", "seats"), ("29", "hwy mpg")]),
-    "tiguan": dict(name="Tiguan", year=2027, msrp=31205, cut="19676-26-tiguan-selr-lineturbo-avocadogreenmetallicdeepblackpearl-driverfront-jelly.png",
-                   stats=[("268 hp", "available"), ("69.8", "cu ft cargo"), ("15\"", "touchscreen")]),
-    "taos":   dict(name="Taos",   year=2027, msrp=26500, cut="19675-26-taos-seblack-4motion-brightmossgreenmetallicdeepblackpearl-driverfront-jelly.png",
-                   stats=[("174 hp", "turbo engine"), ("27/35", "city/hwy mpg"), ("65.9", "cu ft cargo")]),
-    "id4":    dict(name="ID.4",   year=2026, msrp=45095, cut="19679-26-id-4-awdprosplus-mountainlakebluemetallicwithblackroof-driverfront-jelly.png",
-                   stats=[("291 mi", "EPA range (Pro)"), ("Electric", "SUV"), ("2 yr", "EA Pass+")]),
-    "jetta":  dict(name="Jetta",  year=2027, msrp=23995, cut="19672-26-jetta-sel-montereybluepearl-driverfront-jelly.png",
-                   stats=[("158 hp", "turbo engine"), ("29/40", "city/hwy mpg"), ("14.1", "cu ft trunk")]),
-}
-COMPARE = [  # Atlas vs Tiguan, 2027, vw.com
-    ("Starting MSRP", "$41,610", "$31,205"),
-    ("Horsepower", "282 hp", "up to 268 hp"),
-    ("Seating", "7", "5"),
-    ("Max cargo", "95.4 cu ft", "69.8 cu ft"),
-    ("Towing", "5,000 lbs", "1,800 lbs"),
-]
-WHEELS = [  # 2027 Atlas press kit
-    ("18\"", "Two-tone machined alloy", "SE  ·  245/60 all-season"),
-    ("20\"", "Machined alloy", "SE w/ Tech  ·  255/50"),
-    ("20\"", "R-Line design", "SEL R-Line  ·  255/50"),
-    ("21\"", "Machined alloy", "SEL Premium R-Line  ·  265/45"),
-]
-SOURCE = "Source: vw.com & media.vw.com, Dec 2026. MSRP excludes destination. Demo only."
+CATALOG = json.loads((Path(__file__).resolve().parent.parent / "catalog.json").read_text(encoding="utf-8"))
+MODELS = CATALOG["models"]
+_cmp = CATALOG["compare"]["atlas_tiguan"]
+COMPARE = [tuple(r) for r in _cmp["rows"]]
+WHEELS = [(o["size"], o["finish"], f"{o['trim']}  ·  {o['tire']}") for o in CATALOG["wheels"]["options"]]
+WHEEL_PHOTO = CATALOG["wheels"]["photo"]
+HERO_PHOTO = CATALOG["hero_photo"]
+SOURCE = CATALOG["source_line"]
 
 INK, MUTED, ACCENT, BG = (18, 24, 38), (98, 108, 124), (0, 30, 80), (244, 246, 249)
 
@@ -139,7 +122,7 @@ def wheels_card():
     c = Image.new("RGBA", (W, H), (255, 255, 255, 255))
     d = ImageDraw.Draw(c)
     # Real 2027 Atlas wheel close-up (press photo), square crop around the front wheel.
-    photo = Image.open(SRC / "20254-my27-atlas-sacramento-green-cotu-alf2814-1.jpg").convert("RGB")
+    photo = Image.open(SRC / WHEEL_PHOTO).convert("RGB")
     pw, ph = photo.size
     s = int(ph * 0.70)
     cx, cy = int(pw * 0.60), int(ph * 0.69)
@@ -169,7 +152,7 @@ def wheels_card():
 
 
 def atlas_hero():
-    photo = Image.open(SRC / "20262-my27-atlas-sacramento-green-cotu-alf2641-1.jpg").convert("RGB")
+    photo = Image.open(SRC / HERO_PHOTO).convert("RGB")
     save(ImageOps.fit(photo, (1200, 750), Image.LANCZOS, centering=(0.5, 0.62)).convert("RGBA"), "atlas_hero.jpg")
 
 

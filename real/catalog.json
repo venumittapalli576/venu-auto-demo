@@ -1,0 +1,55 @@
+{
+  "_source": "vw.com model pages + 2027 Atlas press kit (media.vw.com), checked 2026-12-11. MSRP excludes destination.",
+  "source_line": "Source: vw.com & media.vw.com, Dec 2026. MSRP excludes destination. Demo only.",
+  "models": {
+    "atlas": {
+      "name": "Atlas", "year": 2027, "msrp": 41610, "slug": "atlas",
+      "cut": "20064-27-atlas-sel-premium-sacramentogreen-driverfront1.png",
+      "desc": "3-row SUV · 7 seats · 282 hp · 29 hwy mpg · up to 5,000 lbs towing"
+    },
+    "tiguan": {
+      "name": "Tiguan", "year": 2027, "msrp": 31205, "slug": "tiguan",
+      "cut": "19676-26-tiguan-selr-lineturbo-avocadogreenmetallicdeepblackpearl-driverfront-jelly.png",
+      "desc": "Compact SUV · up to 268 hp · 69.8 cu ft cargo · 15\" touchscreen"
+    },
+    "taos": {
+      "name": "Taos", "year": 2027, "msrp": 26500, "slug": "taos",
+      "cut": "19675-26-taos-seblack-4motion-brightmossgreenmetallicdeepblackpearl-driverfront-jelly.png",
+      "desc": "Small SUV · 174 hp · 27 city / 35 hwy mpg · 65.9 cu ft cargo"
+    },
+    "id4": {
+      "name": "ID.4", "year": 2026, "msrp": 45095, "slug": "id-4",
+      "cut": "19679-26-id-4-awdprosplus-mountainlakebluemetallicwithblackroof-driverfront-jelly.png",
+      "desc": "Electric SUV · 291-mile EPA range (Pro) · 2-yr Electrify America Pass+"
+    },
+    "jetta": {
+      "name": "Jetta", "year": 2027, "msrp": 23995, "slug": "jetta",
+      "cut": "19672-26-jetta-sel-montereybluepearl-driverfront-jelly.png",
+      "desc": "Compact sedan · 158 hp · 29 city / 40 hwy mpg · 14.1 cu ft trunk"
+    }
+  },
+  "compare": {
+    "atlas_tiguan": {
+      "a": "atlas", "b": "tiguan",
+      "rows": [
+        ["Starting MSRP", "$41,610", "$31,205"],
+        ["Horsepower", "282 hp", "up to 268 hp"],
+        ["Seating", "7", "5"],
+        ["Max cargo", "95.4 cu ft", "69.8 cu ft"],
+        ["Towing", "5,000 lbs", "1,800 lbs"]
+      ],
+      "summary": "Atlas: $10,405 more, 2 extra seats, +25.6 cu ft cargo and 3,200 lbs more towing. Tiguan saves $10,405 if 5 seats is enough."
+    }
+  },
+  "wheels": {
+    "model": "atlas",
+    "photo": "20254-my27-atlas-sacramento-green-cotu-alf2814-1.jpg",
+    "options": [
+      {"size": "18\"", "finish": "Two-tone machined alloy", "trim": "SE", "tire": "245/60 all-season", "chip": "18\" Two-tone"},
+      {"size": "20\"", "finish": "Machined alloy", "trim": "SE w/ Tech", "tire": "255/50", "chip": "20\" Machined"},
+      {"size": "20\"", "finish": "R-Line design", "trim": "SEL R-Line", "tire": "255/50", "chip": "20\" R-Line"},
+      {"size": "21\"", "finish": "Machined alloy", "trim": "SEL Premium R-Line", "tire": "265/45", "chip": "21\" Machined"}
+    ]
+  },
+  "hero_photo": "20262-my27-atlas-sacramento-green-cotu-alf2641-1.jpg"
+}

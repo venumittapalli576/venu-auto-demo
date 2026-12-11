@@ -1,0 +1,55 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Venu Auto Demo - Lambda that sends vehicle cards over RCS (AWS End User Messaging).
+
+Parameters:
+  RcsAgentArn:
+    Type: String
+    Description: ARN of the RCS agent that sends the cards.
+  CardsBucket:
+    Type: String
+    Description: Private S3 bucket holding pre-rendered card images under cards/.
+
+Resources:
+  RcsSenderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: venu-auto-demo-rcs-sender
+      Description: Builds RCS card payloads from catalog.json and sends them (one-way).
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: handler.lambda_handler
+      CodeUri: ./build
+      Timeout: 60
+      MemorySize: 256
+      Environment:
+        Variables:
+          RCS_AGENT_ARN: !Ref RcsAgentArn
+          CARDS_BUCKET: !Ref CardsBucket
+          URL_TTL_SECONDS: "3600"
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: sms-voice:SendRcsMessage
+              Resource:
+                - !Ref RcsAgentArn
+                - !Sub arn:${AWS::Partition}:sms-voice:${AWS::Region}:${AWS::AccountId}:*
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub arn:${AWS::Partition}:s3:::${CardsBucket}/cards/*
+            - Effect: Allow
+              Action: s3:ListBucket
+              Resource: !Sub arn:${AWS::Partition}:s3:::${CardsBucket}
+              Condition:
+                StringLike: { "s3:prefix": ["cards/*"] }
+
+  RcsSenderLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/venu-auto-demo-rcs-sender
+      RetentionInDays: 14
+
+Outputs:
+  FunctionName:
+    Value: !Ref RcsSenderFunction

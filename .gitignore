@@ -1,0 +1,7 @@
+# never commit VW press images or build output
+real/downloads/
+real/out/
+real/build/
+*.jpg.tmp
+__pycache__/
+.pytest_cache/
