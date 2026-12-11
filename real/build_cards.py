@@ -45,7 +45,7 @@ INK, MUTED, ACCENT, BG = (18, 24, 38), (98, 108, 124), (0, 30, 80), (244, 246, 2
 def font(size, bold=False):
     names = (["segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"] if bold
              else ["segoeui.ttf", "arial.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"])
-    dirs = ["C:/Windows/Fonts", "/usr/share/fonts/dejavu", "/usr/share/fonts/truetype/dejavu",
+    dirs = ["C:/Windows/Fonts", "/usr/share/fonts/dejavu-sans-fonts", "/usr/share/fonts/dejavu", "/usr/share/fonts/truetype/dejavu",
             "/usr/share/fonts/liberation-sans", "/usr/share/fonts/truetype/liberation", ""]
     for n in names:
         for d in dirs:
