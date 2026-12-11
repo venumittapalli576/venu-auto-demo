@@ -17,6 +17,8 @@ Lambda  venu-auto-demo-rcs-sender   (lambda/handler.py)
    ├─ creates 1-hour presigned URLs for the images   (private bucket, no public access)
    └─ SendRcsMessage  → AWS End User Messaging → Google RCS service → carrier → phone
 CloudWatch Logs: per-message result; phone numbers masked
+Delivery tracking: configuration set venu-auto-demo-rcs -> /aws/sms-voice/venu-auto-demo-rcs-events
+  (RCS_DELIVERED / read / failed events from the carrier, kept 14 days)
 ```
 
 | Piece | Where |
@@ -41,7 +43,6 @@ aws lambda invoke --function-name venu-auto-demo-rcs-sender --cli-binary-format 
 
 - RCS agent is in **test mode**: only approved tester phones receive messages.
 - **No SMS/MMS fallback yet**: phones without RCS get nothing (needs a registered origination number).
-- **No delivery/read tracking yet** (configuration set + event destination).
 - Account Lambda concurrency is **10** and shared with the public chat Lambda: request a quota increase
   or remove the public chat Function URL before any real traffic.
 - Tap chips are display-only (one-way by design).
