@@ -1,9 +1,17 @@
-"""Render demo RCS card images from VW press photos (media.vw.com) + vw.com specs.
+"""Render the RCS card images from VW press photos (media.vw.com) + catalog.json.
 
 python build_cards.py <downloads_dir> <out_dir>
-All data comes from ../catalog.json (the single source shared with the sender Lambda).
-Outputs JPEGs sized for RCS rich cards / carousels.
+
+Design: each card sits on a pale tint of the car's own factory paint ("paint chip"), with the
+paint's deep tone for type. One family (Barlow Semi Condensed, OFL, bundled in ../fonts).
+Sizes follow Google RCS card geometry: the phone zooms and centre-crops media to the card box,
+so every canvas matches its box and keeps content inside the crop-safe area.
+  - carousel card  MEDIUM width (296dp) x TALL (264dp)   -> 1184 x 1056 (4 px per dp)
+  - standalone card TALL, recommended 3:2                -> 1500 x 1000; narrow phones crop the
+    sides, so content stays inside the central SAFE_W.
+Minimum type size ~44 px (about 12pt on the phone).
 """
+import colorsys
 import json
 import sys
 from pathlib import Path
@@ -12,61 +20,83 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 SRC, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
-
-CATALOG = json.loads((Path(__file__).resolve().parent.parent / "catalog.json").read_text(encoding="utf-8"))
+ROOT = Path(__file__).resolve().parent.parent
+CATALOG = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
 MODELS = CATALOG["models"]
-_cmp = CATALOG["compare"]["atlas_tiguan"]
-COMPARE = [tuple(r) for r in _cmp["rows"]]
-WHEELS = [(o["size"], o["finish"], f"{o['trim']}  ·  {o['tire']}") for o in CATALOG["wheels"]["options"]]
-WHEEL_PHOTO = CATALOG["wheels"]["photo"]
-HERO_PHOTO = CATALOG["hero_photo"]
-SOURCE = CATALOG["source_line"]
+FONTS = ROOT / "fonts"
 
-INK, MUTED, ACCENT, BG = (18, 24, 38), (98, 108, 124), (0, 30, 80), (244, 246, 249)
+STD_W, STD_H = 1500, 1000
+SAFE_W = 1110                      # central width that survives a ~1.1:1 crop
+SAFE_X0 = (STD_W - SAFE_W) // 2
 
 
-def font(size, bold=False):
-    names = (["segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"] if bold
-             else ["segoeui.ttf", "arial.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"])
-    dirs = ["C:/Windows/Fonts", "/usr/share/fonts/dejavu-sans-fonts", "/usr/share/fonts/dejavu", "/usr/share/fonts/truetype/dejavu",
-            "/usr/share/fonts/liberation-sans", "/usr/share/fonts/truetype/liberation", ""]
-    for n in names:
-        for d in dirs:
-            try:
-                return ImageFont.truetype(str(Path(d) / n) if d else n, size)
-            except OSError:
-                pass
-    return ImageFont.load_default(size=size)
+def font(size, weight="SemiBold"):
+    return ImageFont.truetype(str(FONTS / f"BarlowSemiCondensed-{weight}.ttf"), size)
+
+
+def hex_rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def tone(hexv, light, sat_scale=1.0):
+    """Same hue as the paint at a chosen lightness (0-1)."""
+    r, g, b = (c / 255 for c in hex_rgb(hexv))
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    r, g, b = colorsys.hls_to_rgb(h, light, min(1, s * sat_scale))
+    return tuple(round(c * 255) for c in (r, g, b))
+
+
+def palette(key):
+    p = MODELS[key]["paint_hex"]
+    return {"tint": tone(p, 0.90, 0.75), "floor": tone(p, 0.82, 0.7), "deep": tone(p, 0.20, 0.9),
+            "paint": hex_rgb(p)}
 
 
 def cutout(name, max_w, max_h):
-    """Load a press 'jelly' PNG, trim transparent margins, fit inside a box, add a soft floor shadow."""
+    """Press 'jelly' PNG -> car only. The PNGs carry a baked grey ground shadow with a hard edge;
+    drop semi-transparent near-grey pixels in the bottom band, then trim and fit."""
     im = Image.open(SRC / name).convert("RGBA")
     im = im.crop(im.getchannel("A").getbbox())
+    w, h = im.size
+    px = im.load()
+    for y in range(int(h * 0.72), h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a < 250 and max(r, g, b) - min(r, g, b) < 24:
+                px[x, y] = (r, g, b, 0)
+    solid = im.getchannel("A").point(lambda a: 255 if a > 200 else 0)   # ignore faint leftovers
+    im = im.crop(solid.getbbox())
     im.thumbnail((max_w, max_h), Image.LANCZOS)
     return im
 
 
-def paste_with_shadow(canvas, car, x, y):
-    sh = Image.new("RGBA", (car.width, max(12, car.height // 9)), (0, 0, 0, 0))
-    ImageDraw.Draw(sh).ellipse([car.width * .06, 0, car.width * .94, sh.height], fill=(0, 0, 0, 90))
-    sh = sh.filter(ImageFilter.GaussianBlur(sh.height / 3))
-    canvas.alpha_composite(sh, (x, y + car.height - sh.height // 2))
+def place_car(canvas, car, cx, ground_y, color=(0, 0, 0)):
+    """Contact shadow: a tight dark core plus a wide soft spread, so the car sits on the floor."""
+    x, y = int(cx - car.width / 2), int(ground_y - car.height)
+    for spread, alpha, blur in ((0.98, 70, 26), (0.84, 120, 9)):
+        sw, sh = int(car.width * spread), max(10, car.height // 14)
+        layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        ImageDraw.Draw(layer).ellipse([cx - sw / 2, ground_y - sh / 2, cx + sw / 2, ground_y + sh / 2],
+                                      fill=color + (alpha,))
+        canvas.alpha_composite(layer.filter(ImageFilter.GaussianBlur(blur)))
     canvas.alpha_composite(car, (x, y))
 
 
-def gradient(w, h, top=(250, 251, 253), bottom=(226, 231, 238)):
-    g = Image.new("RGBA", (w, h))
-    d = ImageDraw.Draw(g)
-    for i in range(h):
-        t = i / (h - 1)
-        d.line([(0, i), (w, i)], fill=tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)) + (255,))
-    return g
+def backdrop(w, h, pal, horizon):
+    """Paint tint above the horizon, a slightly deeper floor below it, soft transition."""
+    c = Image.new("RGBA", (w, h), pal["tint"] + (255,))
+    d = ImageDraw.Draw(c)
+    band = 140
+    for i in range(h - horizon + band):
+        y = horizon - band + i
+        t = min(1, i / band)
+        col = tuple(int(a + (b - a) * t) for a, b in zip(pal["tint"], pal["floor"]))
+        d.line([(0, y), (w, y)], fill=col + (255,))
+    return c
 
 
-def center_text(d, cx, y, txt, f, fill):
-    w = d.textlength(txt, font=f)
-    d.text((cx - w / 2, y), txt, font=f, fill=fill)
+def text_c(d, cx, y, txt, f, fill):
+    d.text((cx - d.textlength(txt, font=f) / 2, y), txt, font=f, fill=fill)
 
 
 def save(im, name):
@@ -76,84 +106,70 @@ def save(im, name):
 
 
 def model_card(key):
-    m = MODELS[key]
-    # Carousel card (MEDIUM width, MEDIUM height) is ~1.38:1; keep text inside a safe margin.
-    W, H = 1104, 800
-    c = gradient(W, H)
+    """Carousel card: the car, its paint chip and the paint's name. Name and price are card text."""
+    m, pal = MODELS[key], palette(key)
+    W, H = 1184, 1056
+    c = backdrop(W, H, pal, horizon=760)
+    place_car(c, cutout(m["cut"], 1060, 600), W / 2, 800)
     d = ImageDraw.Draw(c)
-    car = cutout(m["cut"], 930, 500)
-    paste_with_shadow(c, car, (W - car.width) // 2, 175 + (500 - car.height))
-    center_text(d, W / 2, 52, f"{m['year']} {m['name']}", font(64, True), INK)
-    price = f"From ${m['msrp']:,}"
-    f = font(36, True)
-    pw = d.textlength(price, font=f)
-    d.rounded_rectangle([(W - pw) / 2 - 26, 700, (W + pw) / 2 + 26, 760], radius=30, fill=ACCENT + (255,))
-    center_text(d, W / 2, 706, price, f, (255, 255, 255))
+    # swatch + paint name, bottom-left: the one piece of information the photo can't say
+    d.ellipse([72, 916, 124, 968], fill=pal["paint"] + (255,), outline=pal["deep"] + (255,), width=3)
+    d.text((146, 909), m["paint"], font=font(54, "Medium"), fill=pal["deep"])
     save(c, f"model_{key}.jpg")
 
 
 def compare_card(a="atlas", b="tiguan"):
-    W, H = 1200, 1000
-    c = gradient(W, H)
+    """Top: each car on its own paint chip. Bottom: one shared spec sheet, values in each paint's deep tone."""
+    pa, pb = palette(a), palette(b)
+    W, H = STD_W, STD_H
+    top = 470
+    c = Image.new("RGBA", (W, H), (250, 250, 248, 255))
+    c.paste(backdrop(W // 2, top, pa, 380), (0, 0))
+    c.paste(backdrop(W - W // 2, top, pb, 380), (W // 2, 0))
+    col_l, col_r = SAFE_X0 + 245, SAFE_X0 + SAFE_W - 245
+    for k, cx in ((a, col_l), (b, col_r)):
+        place_car(c, cutout(MODELS[k]["cut"], 600, 300), cx + (-30 if k == a else 30), 420)
     d = ImageDraw.Draw(c)
-    d.rectangle([0, 0, W, 96], fill=ACCENT + (255,))
-    center_text(d, W / 2, 20, f"{MODELS[a]['year']} {MODELS[a]['name']}  vs  {MODELS[b]['year']} {MODELS[b]['name']}",
-                font(46, True), (255, 255, 255))
-    for i, k in enumerate((a, b)):
-        car = cutout(MODELS[k]["cut"], 520, 260)
-        x = (W // 2) * i + (W // 2 - car.width) // 2
-        paste_with_shadow(c, car, x, 130 + (260 - car.height))
-        center_text(d, W / 4 + W / 2 * i, 410, MODELS[k]["name"], font(40, True), INK)
-    y = 490
-    rowh = 84
-    for j, (label, va, vb) in enumerate(COMPARE):
-        if j % 2 == 0:
-            d.rectangle([40, y - 10, W - 40, y + rowh - 14], fill=(255, 255, 255, 255))
-        center_text(d, W / 2, y + 8, label, font(26), MUTED)
-        center_text(d, W / 4, y + 2, va, font(38, True), INK)
-        center_text(d, W * 3 / 4, y + 2, vb, font(38, True), INK)
-        y += rowh
-    center_text(d, W / 2, H - 46, SOURCE, font(22), MUTED)
+    for k, cx, pal in ((a, col_l, pa), (b, col_r, pb)):
+        text_c(d, cx, 500, MODELS[k]["name"], font(72, "Bold"), pal["deep"])
+    rows = [r for r in CATALOG["compare"][f"{a}_{b}"]["rows"] if r[0] in ("Seating", "Max cargo", "Towing")]
+    labels = {"Seating": "Seats", "Max cargo": "Cargo", "Towing": "Towing"}
+    y = 625
+    for label, va, vb in rows:
+        va, vb = (v.replace(" lbs", " lb") for v in (va, vb))
+        d.line([SAFE_X0 + 20, y - 16, SAFE_X0 + SAFE_W - 20, y - 16], fill=(222, 224, 222), width=2)
+        text_c(d, col_l, y, va, font(78, "SemiBold"), pa["deep"])
+        text_c(d, col_r, y, vb, font(78, "SemiBold"), pb["deep"])
+        text_c(d, W / 2, y + 22, labels[label], font(46, "Medium"), (96, 100, 104))
+        y += 118
     save(c, f"compare_{a}_{b}.jpg")
 
 
 def wheels_card():
-    W, H = 1200, 1000
-    c = Image.new("RGBA", (W, H), (255, 255, 255, 255))
-    d = ImageDraw.Draw(c)
-    # Real 2027 Atlas wheel close-up (press photo), square crop around the front wheel.
-    photo = Image.open(SRC / WHEEL_PHOTO).convert("RGB")
+    """Real wheel close-up, full bleed; four sizes along the bottom in white."""
+    w = CATALOG["wheels"]
+    photo = Image.open(SRC / w["photo"]).convert("RGB")
     pw, ph = photo.size
-    s = int(ph * 0.70)
-    cx, cy = int(pw * 0.60), int(ph * 0.69)
-    box = [cx - s // 2, cy - s // 2, cx + s // 2, cy + s // 2]
-    if box[3] > ph:
-        box[1] -= box[3] - ph
-        box[3] = ph
-    hero = ImageOps.fit(photo.crop(box), (W, 470), Image.LANCZOS, centering=(0.5, 0.55))
-    c.paste(hero, (0, 0))
-    shade = Image.new("RGBA", (W, 120), (0, 0, 0, 0))
+    bh = int(ph * 0.70)
+    bw = int(bh * 1.5)
+    cx, cy = int(pw * 0.50), int(ph * 0.62)
+    box = [max(0, cx - bw // 2), max(0, cy - bh // 2)]
+    box = [min(box[0], pw - bw), min(box[1], ph - bh)]
+    hero = photo.crop((box[0], box[1], box[0] + bw, box[1] + bh)).resize((STD_W, STD_H), Image.LANCZOS)
+    c = hero.convert("RGBA")
+    shade = Image.new("RGBA", (STD_W, 420), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shade)
-    for i in range(120):
-        sd.line([(0, i), (W, i)], fill=(0, 0, 0, int(150 * i / 119)))
-    c.alpha_composite(shade, (0, 350))
-    d.text((44, 398), "2027 Atlas Wheel Options", font=font(48, True), fill=(255, 255, 255))
-    y = 500
-    for size, finish, trim in WHEELS:
-        d.rounded_rectangle([40, y, W - 40, y + 96], radius=18, fill=BG + (255,))
-        d.ellipse([62, y + 14, 130, y + 82], outline=ACCENT, width=6)
-        d.ellipse([86, y + 38, 106, y + 58], fill=ACCENT)
-        d.text((158, y + 14), size, font=font(44, True), fill=ACCENT)
-        d.text((270, y + 12), finish, font=font(34, True), fill=INK)
-        d.text((270, y + 54), trim, font=font(26), fill=MUTED)
-        y += 112
-    center_text(d, W / 2, H - 40, "Wheel specs: 2027 Atlas press kit (media.vw.com). Demo only.", font(22), MUTED)
-    save(c, "atlas_wheels.jpg")
-
-
-def atlas_hero():
-    photo = Image.open(SRC / HERO_PHOTO).convert("RGB")
-    save(ImageOps.fit(photo, (1200, 750), Image.LANCZOS, centering=(0.5, 0.62)).convert("RGBA"), "atlas_hero.jpg")
+    for i in range(420):
+        sd.line([(0, i), (STD_W, i)], fill=(8, 12, 14, int(215 * min(1, i / 300) ** 1.4)))
+    c.alpha_composite(shade, (0, STD_H - 420))
+    d = ImageDraw.Draw(c)
+    opts = w["options"]
+    step = SAFE_W / len(opts)
+    for i, o in enumerate(opts):
+        cx = SAFE_X0 + step * (i + 0.5)
+        text_c(d, cx, 790, o["size"], font(112, "Bold"), (255, 255, 255))
+        text_c(d, cx, 912, o["trim_short"], font(44, "Medium"), (214, 220, 222))
+    save(c, f"{w['model']}_wheels.jpg")
 
 
 if __name__ == "__main__":
@@ -161,4 +177,3 @@ if __name__ == "__main__":
         model_card(k)
     compare_card()
     wheels_card()
-    atlas_hero()

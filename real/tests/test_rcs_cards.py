@@ -49,7 +49,9 @@ def test_payloads_respect_rcs_limits(name):
 def test_prices_come_from_catalog():
     carousel = rcs_cards.models(CAT, URL)[1]["Content"]["Carousel"]["CardContents"]
     atlas = next(c for c in carousel if "Atlas" in c["Title"])
-    assert "$41,610" in atlas["Description"]
+    assert "$41,610" in atlas["Title"]
+    prices = [int(c["Title"].split("$")[1].replace(",", "")) for c in carousel]
+    assert prices == sorted(prices)  # cheapest first
 
 
 def test_images_needed_lists_every_file():

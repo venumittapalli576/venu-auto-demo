@@ -37,25 +37,28 @@ def rich_card(title, desc, img, buttons=(), chips=(), height="TALL"):
 def wheels(cat, image_url):
     w = cat["wheels"]
     m = cat["models"][w["model"]]
+    opts = w["options"]
+    lines = "\n".join(f"{o['size']} {o['finish']}, {o['trim']}" for o in opts)
     return [
-        text(f"Here's the {m['year']} {m['name']} and its factory wheel options."),
-        rich_card(f"{m['year']} {m['name']} Wheel Options",
-                  f"{len(w['options'])} wheel choices by trim. Specs from the {m['year']} {m['name']} press kit.",
+        text(f"The {m['year']} {m['name']} comes with {len(opts)} factory wheel choices, "
+             f"from {opts[0]['size']} to {opts[-1]['size']}."),
+        rich_card(f"{m['year']} {m['name']} wheels", lines,
                   image_url(f"{w['model']}_wheels.jpg"),
                   buttons=[link(f"Build your {m['name']}", VW.format(m["slug"]))],
-                  chips=[reply(o["chip"]) for o in w["options"]]),
+                  chips=[reply(o["chip"]) for o in opts]),
     ]
 
 
 def models(cat, image_url):
-    cards = [{"Title": f"{m['year']} {m['name']}",
-              "Description": f"From ${m['msrp']:,} · {m['desc']}",
-              "Media": {"FileUrl": image_url(f"model_{k}.jpg"), "Height": "MEDIUM"},
+    ordered = sorted(cat["models"].items(), key=lambda kv: kv[1]["msrp"])   # cheapest first
+    cards = [{"Title": f"{m['year']} {m['name']}, from ${m['msrp']:,}",
+              "Description": m["short"],
+              "Media": {"FileUrl": image_url(f"model_{k}.jpg"), "Height": "TALL"},
               "Suggestions": [link("View on vw.com", VW.format(m["slug"])), reply(f"Compare {m['name']}")]}
-             for k, m in cat["models"].items()]
+             for k, m in ordered]
     if not 2 <= len(cards) <= 10:
         raise ValueError("a carousel needs 2-10 cards")
-    return [text("Here's the current VW lineup with starting prices:"),
+    return [text(f"Here are {len(cards)} VW models, lowest starting price first."),
             {"Content": {"Carousel": {"CardWidth": "MEDIUM", "CardContents": cards}},
              "Suggestions": [reply("Compare Atlas and Tiguan"), reply("Atlas wheel options")]}]
 
@@ -63,7 +66,8 @@ def models(cat, image_url):
 def compare(cat, image_url, pair="atlas_tiguan"):
     c = cat["compare"][pair]
     a, b = cat["models"][c["a"]], cat["models"][c["b"]]
-    return [rich_card(f"{a['year']} {a['name']} vs {b['year']} {b['name']}", c["summary"],
+    desc = (f"{a['name']} from ${a['msrp']:,}, {b['name']} from ${b['msrp']:,}.\n{c['summary']}")
+    return [rich_card(f"{a['year']} {a['name']} vs {b['year']} {b['name']}", desc,
                       image_url(f"compare_{pair}.jpg"),
                       buttons=[link(f"{a['name']} on vw.com", VW.format(a["slug"])),
                                link(f"{b['name']} on vw.com", VW.format(b["slug"]))],
